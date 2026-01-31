@@ -89,6 +89,8 @@ contract Lending is Ownable {
 
         s_userCollateral[msg.sender] -= amount;
 
+        _validatePosition(msg.sender);
+
         (bool success, ) = payable(msg.sender).call{ value: amount }("");
         if (!success) revert Lending__TransferFailed();
 
@@ -113,9 +115,12 @@ contract Lending is Ownable {
      * @return uint256 The position ratio
      */
     function _calculatePositionRatio(address user) internal view returns (uint256) {
-        (uint256 collateral, uint256 borrowed) = (s_userCollateral[user], s_userBorrowed[user]);
+        uint256 borrowed = s_userBorrowed[user];
         if (borrowed == 0) return type(uint256).max;
-        return (collateral * 1 ether) / borrowed;
+
+        uint256 collateralValueInCorn = (s_userCollateral[user] * i_cornDEX.currentPrice()) / 1 ether;
+
+        return (collateralValueInCorn * 100) / borrowed;
     }
 
     /**
@@ -123,7 +128,11 @@ contract Lending is Ownable {
      * @param user The address of the user to check
      * @return bool True if the position is liquidatable, false otherwise
      */
-    function isLiquidatable(address user) public view returns (bool) {}
+
+    function isLiquidatable(address user) public view returns (bool) {
+        uint256 positionRatio = _calculatePositionRatio(user);
+        return positionRatio < COLLATERAL_RATIO;
+    }
 
     /**
      * @notice Internal view method that reverts if a user's position is unsafe
@@ -141,25 +150,20 @@ contract Lending is Ownable {
         if (borrowAmount == 0) revert Lending__InvalidAmount();
 
         s_userBorrowed[msg.sender] += borrowAmount;
-
         _validatePosition(msg.sender);
         bool success = i_corn.transfer(msg.sender, borrowAmount);
         if (!success) revert Lending__BorrowingFailed();
+
         emit AssetBorrowed(msg.sender, borrowAmount, i_cornDEX.currentPrice());
     }
 
-    /**
-     * @notice Allows users to repay corn and reduce their debt
-     * @param repayAmount The amount of corn to repay
-     */
     function repayCorn(uint256 repayAmount) public {
-        if (repayAmount == 0) revert Lending__InvalidAmount();
+        if (repayAmount == 0 || repayAmount > s_userBorrowed[msg.sender]) revert Lending__InvalidAmount();
 
         s_userBorrowed[msg.sender] -= repayAmount;
         bool success = i_corn.transferFrom(msg.sender, address(this), repayAmount);
         if (!success) revert Lending__RepayingFailed();
-
-        emit AssetRepaid(msg.sender, repayAmount, i_cornDEX.currentPrice());
+        emit AssetRepaid(msg.sender, repayAmount, i_cornDEX.currentPrice()); // Emit event for repaying
     }
 
     /**
@@ -171,7 +175,7 @@ contract Lending is Ownable {
     function liquidate(address user) public {
         if (!isLiquidatable(user)) revert Lending__NotLiquidatable();
 
-        uint256 userDebt = s_userBorrowed[user]; // Get user's borrowed amount
+        uint256 userDebt = s_userBorrowed[user];
 
         if (i_corn.balanceOf(msg.sender) < userDebt) revert Lending__InsufficientLiquidatorCorn();
 
@@ -189,11 +193,8 @@ contract Lending is Ownable {
 
         s_userCollateral[user] = userCollateral - amountForLiquidator;
 
-        // transfer 110% of the collateral needed to cover the debt to the liquidator
         (bool success, ) = payable(msg.sender).call{ value: amountForLiquidator }("");
-        if (!success) {
-            revert Lending__TransferFailed();
-        }
+        if (!success) revert Lending__TransferFailed();
 
         emit Liquidation(user, msg.sender, amountForLiquidator, userDebt, i_cornDEX.currentPrice());
     }
