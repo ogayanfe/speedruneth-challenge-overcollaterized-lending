@@ -2020,7 +2020,7 @@ const deployedContracts = {
       deployedOnBlock: 10162229,
     },
     Lending: {
-      address: "0xDa601b98821257dd7227737b568F96efBACF1ef6",
+      address: "0xEcFafdF31b23c5c11af9616dc00949171D05Bc1E",
       abi: [
         {
           inputs: [
@@ -2486,7 +2486,7 @@ const deployedContracts = {
         renounceOwnership: "@openzeppelin/contracts/access/Ownable.sol",
         transferOwnership: "@openzeppelin/contracts/access/Ownable.sol",
       },
-      deployedOnBlock: 10162230,
+      deployedOnBlock: 10162387,
     },
     MovePrice: {
       address: "0x5B360713910333C116eFE5254025A9e99bCa738a",
